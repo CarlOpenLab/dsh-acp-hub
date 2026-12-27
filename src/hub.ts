@@ -167,8 +167,8 @@ export class AcpHub {
       }
       if (profile.apiKey) env.CODEX_API_KEY = profile.apiKey;
       env.CODEX_CONFIG = JSON.stringify(codexConfig);
-    } else if (profile.baseURL || profile.apiKey || profile.model) {
-      throw new Error('This agent needs provider/model settings in its own launch environment. Use the advanced environment field.');
+    } else if (profile.baseURL || profile.apiKey) {
+      throw new Error('This agent needs provider/endpoint settings in its own launch environment. Use the advanced environment field.');
     }
     return { ...this.#config, agents: { ...this.#config.agents, [agent]: {
       ...this.#config.agents?.[agent], command: profile.command || getDefaultLaunchSpec(agent).command,
@@ -245,9 +245,10 @@ export class AcpHub {
         }
         if (event.type === 'permission_resolved') record.pendingPermissions = record.pendingPermissions.filter(p => p.requestId !== event.requestId);
         const update = (event.raw as { update?: { sessionUpdate?: string; configOptions?: acp.SessionConfigOption[] } })?.update;
-        if (update?.sessionUpdate === 'config_option_update' && update.configOptions) record.configOptions = update.configOptions;
+        if (event.type === 'config_update' && event.configOptions) record.configOptions = event.configOptions;
+        else if (update?.sessionUpdate === 'config_option_update' && update.configOptions) record.configOptions = update.configOptions;
         if (event.type === 'mode_update' && record.modes) {
-          const mode = (event.raw as { update?: { currentModeId?: string } })?.update?.currentModeId;
+          const mode = event.currentModeId ?? (event.raw as { update?: { currentModeId?: string } })?.update?.currentModeId;
           if (mode) record.modes.currentModeId = mode;
         }
         if (event.type === 'agent_error') { record.status = 'error'; record.error = event.message; }
@@ -362,8 +363,11 @@ export class AcpHub {
   async permission(id: string, requestId: string, optionId?: string): Promise<void> {
     const record = this.#record(id);
     if (!record.session) throw new Error('Session is not connected');
-    if (optionId) await record.session.respondPermission(requestId, optionId);
-    else await record.session.cancelPermission(requestId);
+    if (optionId) {
+      const pending = record.pendingPermissions.find(p => p.requestId === requestId);
+      if (pending && !pending.options?.some(o => o.optionId === optionId)) throw new Error(`Invalid permission option: ${optionId}`);
+      await record.session.respondPermission(requestId, optionId);
+    } else await record.session.cancelPermission(requestId);
     record.pendingPermissions = record.pendingPermissions.filter(p => p.requestId !== requestId);
     record.events.push({ type: 'permission_resolved', requestId });
     const key = `${id}:${requestId}`;

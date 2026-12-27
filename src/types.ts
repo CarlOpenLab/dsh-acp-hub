@@ -2,8 +2,11 @@
  * Core types for the DSH ACP Hub plugin.
  */
 
-/** Supported agent identifiers. */
-export type AgentId = 'claude-code' | 'codex' | 'pi' | 'oh-my-pi' | 'deepseek';
+import type { BuiltinAgentId, ToolCall as HubToolCall } from '@cc-heart/acp-hub';
+import type { SessionConfigOption } from '@agentclientprotocol/sdk';
+
+/** Supported agent identifiers (`deepseek` is the public alias for the `dsh` preset). */
+export type AgentId = BuiltinAgentId | 'deepseek';
 
 /** How to launch an agent subprocess speaking ACP over stdio. */
 export interface AgentLaunchSpec {
@@ -50,25 +53,22 @@ export type SessionEventType =
   | 'agent_error'
   | 'session_info'
   | 'mode_update'
+  | 'config_update'
   | 'raw';
 
 /** One event in the agent's event stream. */
 export interface SessionEvent {
   type: SessionEventType;
   text?: string;
-  toolCall?: {
-    toolCallId: string;
-    status?: string;
-    title?: string;
-    kind?: string;
-    name?: string;
-  };
+  toolCall?: HubToolCall;
   plan?: {
     entries: { status: string; content: string }[];
   };
   usage?: Record<string, unknown>;
   options?: { optionId: string; kind: string; name?: string }[];
   requestId?: string;
+  configOptions?: SessionConfigOption[];
+  currentModeId?: string;
   message?: string;
   raw?: unknown;
   stopReason?: string;

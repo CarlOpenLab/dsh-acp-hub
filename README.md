@@ -7,8 +7,13 @@ DSH plugin: ACP client hub for dispatching tasks to multiple coding agents throu
 The plugin adds ACP agents to DSH Web's native model directory and conversation flow.
 The existing DSH session list, chat renderer, composer, stop controls, history and
 approval UI remain in use. Open the model button beside the composer and choose
-`Agent -> 服务商 / 连接 -> 模型` to route the current native session to Codex,
-Claude Code, pi, oh-my-pi or DeepSeek over ACP.
+`Agent -> 服务商 / 连接 -> 模型` to route the current native session to Claude Code,
+Codex, Antigravity, OpenCode, CodeBuddy, Qoder, Grok, oh-my-pi, pi, DeepSeek (DSH) or
+Command Code over ACP.
+
+Agent transports, launch governance, session aliasing and base event translation are
+powered by [`@cc-heart/acp-hub`](https://www.npmjs.com/package/@cc-heart/acp-hub), wrapped
+by a thin adapter (`src/adapter.ts`) into this plugin's hub and DSH native model bridge.
 
 Connections are managed under `设置 -> ACP 代理`. A connection selects the ACP
 agent and can store a provider name, endpoint, API key, default model, launch
@@ -108,7 +113,7 @@ Once installed, DSH agents gain three tools:
 |---|---|
 | `acp_agents` | List all available agents and their connection status |
 | `acp_connect` | Test the ACP connection to a specific agent |
-| `acp_call` | Send a prompt to an agent and get the result |
+| `acp_call` | Send a prompt to an agent (optionally selecting a `model` id from its catalog) and get the result |
 
 ### Example usage in DSH
 
@@ -121,17 +126,29 @@ acp_connect(agent: "claude-code")
 
 # Send a task
 acp_call(agent: "codex", prompt: "Write a hello world in Rust", cwd: "/tmp/test")
+
+# Send a task with a specific model advertised by that agent
+acp_call(agent: "command-code", model: "deepseek/deepseek-v4.1-flash", prompt: "Explain this module")
 ```
 
 ## Supported Agents
 
-| Agent | Launch | Requires |
+Defaults come from `AGENT_PRESETS` in `@cc-heart/acp-hub`; override any agent's
+`command`, `args` or `env` under `config.agents` (using `deepseek` or `dsh`).
+
+| Agent ID | Launch | Requires |
 |---|---|---|
-| **Claude Code** | `npx @agentclientprotocol/claude-agent-acp` | Claude Code CLI + Anthropic auth |
-| **Codex** | `npx @agentclientprotocol/codex-acp` | Codex CLI + OpenAI auth |
-| **pi** | `pi --mode acp` | pi CLI installed |
-| **oh-my-pi** | `omp acp` | omp v18+ installed |
-| **DeepSeek** | `dsh --profile acp` | DSH installed |
+| `claude-code` | `npx -y @agentclientprotocol/claude-agent-acp` | Claude Code CLI + Anthropic auth |
+| `codex` | `npx -y @agentclientprotocol/codex-acp` | Codex CLI + OpenAI auth |
+| `antigravity` | `agy acp` | Antigravity CLI (`agy`) installed |
+| `opencode` | `opencode acp` | OpenCode CLI installed |
+| `codebuddy` | `codebuddy --acp` | CodeBuddy CLI installed |
+| `qoder` | `qoder --acp` | Qoder CLI installed |
+| `grok` | `grok agent stdio` | Grok Build CLI installed and logged in (`grok login`) |
+| `oh-my-pi` | `omp acp` | Oh My Pi (`omp`) installed |
+| `pi` | `npx -y pi-acp` | pi CLI / `pi-acp` bridge via npx |
+| `deepseek` (preset `dsh`) | `dsh --profile acp` | DSH installed (`session/load` not supported by `dsh` ACP) |
+| `command-code` | `command-code acp` | Command Code CLI installed |
 
 ## Configuration
 

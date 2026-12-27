@@ -5,8 +5,8 @@ import { isSupportedAgent } from './factory.js';
 import type { NativeAcpAdapter } from './native.js';
 
 interface WebContext extends Context {
-  webServer: { register(route: { kind: 'prefix'; path: string; handler(req: IncomingMessage, res: ServerResponse): Promise<void> }): () => void };
-  connection: { requestRejection(req: IncomingMessage): number | undefined };
+  webServer: { register(route: { kind: 'prefix'; path: string; auth?: 'required'; handler(req: IncomingMessage, res: ServerResponse): Promise<void> }): () => void };
+  connection: { requestRejection?(req: IncomingMessage): number | undefined };
 }
 
 function send(res: ServerResponse, status: number, body: unknown) {
@@ -35,13 +35,14 @@ function text(body: Record<string, unknown>, key: string): string {
 /** All routes use the same auth and browser-trust fence as the stock API. */
 export function mountWebApi(context: Context, hub: AcpHub, native?: NativeAcpAdapter): void {
   const ctx = context as WebContext;
-  ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: '/acp-hub/api', handler: async (req, res) => {
-    const rejection = ctx.connection.requestRejection(req);
-    if (rejection) { send(res, rejection, { error: 'Unauthorized or untrusted request' }); return; }
-    if (req.method !== 'GET' && req.headers['x-dsh-acp'] !== '1') {
-      send(res, 403, { error: 'Missing request header' }); return;
-    }
+  ctx.effect(() => ctx.webServer.register({ kind: 'prefix', path: '/acp-hub/api', auth: 'required', handler: async (req, res) => {
     try {
+      // DSH 0.3+ authenticates routes via webServer (`auth: 'required'`); requestRejection existed on DSH 0.1.x.
+      const rejection = ctx.connection?.requestRejection?.(req);
+      if (rejection) { send(res, rejection, { error: 'Unauthorized or untrusted request' }); return; }
+      if (req.method !== 'GET' && req.headers['x-dsh-acp'] !== '1') {
+        send(res, 403, { error: 'Missing request header' }); return;
+      }
       await hub.ready;
       const url = new URL(req.url ?? '/', 'http://dsh.local');
       const path = url.pathname.slice('/acp-hub/api'.length);

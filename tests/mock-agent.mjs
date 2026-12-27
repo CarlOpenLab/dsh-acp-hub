@@ -34,6 +34,13 @@ for await (const line of createInterface({ input: process.stdin })) {
         options: [{ optionId: 'allow-always', name: 'Always allow', kind: 'allow_always' }, { optionId: 'reject', name: 'Reject', kind: 'reject_once' }],
       } });
     } else if (text === 'wait') pendingTurns.set(params.sessionId, id);
+    else if (text === 'notify') {
+      configOptions[0].currentValue = 'second-model';
+      update(params.sessionId, { sessionUpdate: 'config_option_update', configOptions });
+      update(params.sessionId, { sessionUpdate: 'current_mode_update', currentModeId: 'ask' });
+      update(params.sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'notified' } });
+      respond(id, { stopReason: 'end_turn' });
+    }
     else if (text === 'tools' || text === 'tools-wait') {
       update(params.sessionId, { sessionUpdate: 'tool_call', toolCallId: 'read-1', title: 'Read sample.ts', kind: 'read', status: 'pending', rawInput: { file_path: '/tmp/sample.ts' }, locations: [{ path: '/tmp/sample.ts', line: 1 }] });
       update(params.sessionId, { sessionUpdate: 'tool_call_update', toolCallId: 'read-1', status: 'in_progress' });
