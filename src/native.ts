@@ -122,8 +122,7 @@ export class NativeAcpAdapter extends LlmAdapter {
         if (!queue.length) { await new Promise<void>(resolve => { wake = resolve; }); continue; }
         const event = queue.shift()!;
         if (event.type === 'permission_request') {
-          const request = event.raw as { toolCall?: import('@agentclientprotocol/sdk').ToolCallUpdate };
-          const callId = request.toolCall ? recorder().record(request.toolCall) : undefined;
+          const callId = event.toolCall ? recorder().record(event.toolCall) : undefined;
           // The web dialog can resolve this request directly; the host approval
           // service remains a fallback for non-browser callers and old shells.
           const task = this.#permission(agent, native.id, event, options.signal, callId).finally(() => permissionTasks.delete(task));
@@ -134,7 +133,7 @@ export class NativeAcpAdapter extends LlmAdapter {
         if (event.type === 'message_delta') text = event.text ?? '';
         else if (event.type === 'thought_delta') { text = event.text ?? ''; type = 'reasoning'; }
         else if (event.toolCall) {
-          recorder().record((event.raw as { update: import('@agentclientprotocol/sdk').ToolCallUpdate }).update);
+          recorder().record(event.toolCall);
         } else if (event.type === 'plan') text = '\n\n' + event.plan!.entries.map(e => `- [${e.status === 'completed' ? 'x' : ' '}] ${e.content}`).join('\n') + '\n\n';
         else if (event.type === 'agent_error') failure = new Error(event.message);
         if (!text) continue;
@@ -161,11 +160,11 @@ export class NativeAcpAdapter extends LlmAdapter {
   async #permission(agent: Agent, id: string, event: SessionEvent, signal?: AbortSignal, callId?: import('@deepseek-ai/dsh-llm').ToolCallId): Promise<void> {
     const requestId = event.requestId!;
     try {
-      const request = event.raw as { toolCall?: { title?: string } };
+      const title = event.toolCall?.title ?? 'ACP action';
       const browser = this.hub.info(id).nativeSessionId && this.hub.isBrowserSession(this.hub.info(id).nativeSessionId!);
       const selected = browser
         ? await this.hub.waitForPermission(id, requestId).then(optionId => ({ source: 'browser' as const, optionId }))
-        : await this.ctx.approval.request({ agent, toolName: request.toolCall?.title ?? 'ACP action', reason: request.toolCall?.title ?? 'ACP agent requests permission', signal, ...(callId ? { callId } : {}) }).then(outcome => ({ source: 'host' as const, outcome }));
+        : await this.ctx.approval.request({ agent, toolName: title, reason: title === 'ACP action' ? 'ACP agent requests permission' : title, signal, ...(callId ? { callId } : {}) }).then(outcome => ({ source: 'host' as const, outcome }));
       // Prefer a persistent ACP grant when the agent advertises one.
       const allow = event.options?.find(o => o.kind === 'allow_always')
         ?? event.options?.find(o => o.kind === 'allow_once');

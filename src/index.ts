@@ -73,13 +73,14 @@ export function apply(ctx: Context, config: AcpHubConfig = {}) {
       name: 'acp_call',
       description: [
         'Send a prompt to a coding agent through ACP and get the result.',
-        'Supported agents: claude-code, codex, pi, oh-my-pi, deepseek.',
+        `Supported agents: ${AGENT_IDS.join(', ')}.`,
         'The agent runs in a separate process with its own ACP connection.',
       ].join('\n'),
       parameters: {
         agent: { type: 'string', enum: [...AGENT_IDS], required: true, description: 'Which agent to use' },
         prompt: { type: 'string', required: true, description: 'The prompt to send' },
         cwd: { type: 'string', description: 'Working directory for the agent' },
+        model: { type: 'string', description: 'Optional model id from the agent\'s advertised model catalog' },
       },
       output: {
         schema: { type: 'json' as const },
@@ -88,7 +89,7 @@ export function apply(ctx: Context, config: AcpHubConfig = {}) {
           return renderText(`[${v.agent}] ${v.output}\n\n(stop: ${v.stopReason})`);
         },
       },
-      async execute(args: { agent: string; prompt: string; cwd?: string }) {
+      async execute(args: { agent: string; prompt: string; cwd?: string; model?: string }) {
         const agentId = args.agent;
         if (!isSupportedAgent(agentId)) {
           throw new Error(`Unknown agent: ${agentId}. Supported: ${AGENT_IDS.join(', ')}`);
@@ -96,6 +97,11 @@ export function apply(ctx: Context, config: AcpHubConfig = {}) {
 
         const session = await hub.create({ agent: agentId, cwd: args.cwd ?? process.cwd() });
         try {
+          if (args.model) {
+            const modelOption = session.configOptions.find(o => o.category === 'model' && o.type === 'select');
+            if (!modelOption) throw new Error(`${agentId} does not advertise a model selector`);
+            await hub.configure(session.id, modelOption.id, args.model);
+          }
           let output = '';
           const turnResult = await hub.promptAndWait(session.id, args.prompt);
           for (const event of hub.events(session.id, 0).events) {

@@ -1,68 +1,54 @@
 /**
- * Agent factory — creates ACP adapters for each supported coding agent.
+ * Agent factory — delegates ACP adapters to `@cc-heart/acp-hub` presets.
  */
-import type { AcpHubConfig, AgentAdapter, AgentId, AgentLaunchSpec, AdapterOptions } from './types.js';
-import { createAcpAgentAdapter } from './adapter.js';
+import { createPresetAdapter, getAgentPreset } from '@cc-heart/acp-hub';
+import { wrapAcpAdapter } from './adapter.js';
+import type { AcpHubConfig, AgentAdapter, AgentId } from './types.js';
 
-/** Default launch specs for each supported agent. */
-const DEFAULT_LAUNCH_SPECS: Record<AgentId, { command: string; args: string[] }> = {
-  'claude-code': {
-    command: 'npx',
-    args: ['-y', '@agentclientprotocol/claude-agent-acp'],
-  },
-  codex: {
-    command: 'npx',
-    args: ['-y', '@agentclientprotocol/codex-acp'],
-  },
-  pi: {
-    command: 'pi',
-    args: ['--mode', 'acp'],
-  },
-  'oh-my-pi': {
-    command: 'omp',
-    args: ['acp'],
-  },
-  deepseek: {
-    command: 'dsh',
-    args: ['--profile', 'acp'],
-  },
-};
-
-/** All supported agent ids. */
+/** Public agent ids exposed in DSH. `deepseek` maps to acp-hub's `dsh` preset. */
 export const AGENT_IDS: readonly AgentId[] = [
   'claude-code',
   'codex',
-  'pi',
+  'antigravity',
+  'opencode',
+  'codebuddy',
+  'qoder',
+  'grok',
   'oh-my-pi',
+  'pi',
   'deepseek',
+  'command-code',
 ];
 
-/** Create an agent adapter with the given config. */
+/** Create an agent adapter from an acp-hub preset with optional launch overrides. */
 export function createAgentAdapter(
   agentId: AgentId,
   config: AcpHubConfig = {},
 ): AgentAdapter {
-  const defaults = DEFAULT_LAUNCH_SPECS[agentId];
-  const overrides = config.agents?.[agentId];
+  const preset = getAgentPreset(agentId);
+  if (!preset) throw new Error(`Unsupported agent: ${agentId}`);
+  const overrides = config.agents?.[agentId]
+    ?? (agentId === 'deepseek' ? config.agents?.dsh : undefined)
+    ?? (agentId === 'dsh' ? config.agents?.deepseek : undefined);
 
-  const launch: AgentLaunchSpec = {
-    command: overrides?.command ?? defaults.command,
-    args: overrides?.args ?? [...defaults.args],
+  const inner = createPresetAdapter(agentId, {
+    ...(overrides?.command !== undefined ? { command: overrides.command } : {}),
+    ...(overrides?.args !== undefined ? { args: overrides.args } : {}),
     ...(overrides?.env !== undefined ? { env: overrides.env } : {}),
-  };
-
-  const adapterOptions: AdapterOptions = {
-    initializeTimeoutMs: config.initializeTimeoutMs,
-    killGraceMs: config.killGraceMs,
-    clientInfo: { name: 'dsh-acp-hub', version: '0.1.0' },
-  };
-
-  return createAcpAgentAdapter(agentId, launch, adapterOptions);
+    client: {
+      initializeTimeoutMs: config.initializeTimeoutMs,
+      killGraceMs: config.killGraceMs,
+      clientInfo: { name: 'dsh-acp-hub', version: '0.1.0' },
+    },
+  });
+  return wrapAcpAdapter(inner, agentId);
 }
 
 /** Get the default launch spec for an agent (for display/debugging). */
 export function getDefaultLaunchSpec(agentId: AgentId): { command: string; args: string[] } {
-  return DEFAULT_LAUNCH_SPECS[agentId];
+  const preset = getAgentPreset(agentId);
+  if (!preset) throw new Error(`Unsupported agent: ${agentId}`);
+  return { command: preset.command, args: [...preset.args] };
 }
 
 /** Check if an agent id is supported. */

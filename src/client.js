@@ -3,7 +3,11 @@ window.__ModuleLoader__.load({
   factory: (require) => {
     const React = require('react');
     const { createElement: h, useState, useEffect, useRef } = React;
-    const labels = { codex: 'Codex', 'claude-code': 'Claude Code', pi: 'pi', 'oh-my-pi': 'oh-my-pi', deepseek: 'DeepSeek' };
+    const labels = {
+      codex: 'Codex', 'claude-code': 'Claude Code', pi: 'pi', 'oh-my-pi': 'oh-my-pi',
+      deepseek: 'DeepSeek (DSH)', antigravity: 'Antigravity', opencode: 'OpenCode',
+      codebuddy: 'CodeBuddy', qoder: 'Qoder', grok: 'Grok', 'command-code': 'Command Code',
+    };
     const API = '/acp-hub/api';
 
     async function call(path, method = 'GET', body) {
@@ -75,11 +79,15 @@ window.__ModuleLoader__.load({
             const spec = agents.find(a => a.id === e.target.value);
             setDraft(d => ({ ...d, agent: e.target.value, command: spec.command, args: spec.args }));
             setArgs(JSON.stringify(spec.args));
-          } }, ...agents.map(a => h('option', { key: a.id, value: a.id }, labels[a.id])))),
+          } }, ...agents.map(a => h('option', { key: a.id, value: a.id }, labels[a.id] || a.id)))),
           h(Field, { label: '服务商名称', hint: '用于区分不同连接；真正的路由由地址和代理配置决定。' }, input('provider', 'OpenAI / Anthropic / 我的网关')),
-          h(Field, { label: '服务商 API 地址', hint: draft.agent === 'codex' ? 'Codex 自定义端点需要支持 Responses API。留空使用 Codex 本机配置。' : 'Claude Code 使用 Anthropic 兼容端点；留空使用本机配置。' }, input('baseURL', 'https://api.example.com/v1')),
+          h(Field, { label: '服务商 API 地址', hint: draft.agent === 'codex'
+            ? 'Codex 自定义端点需要支持 Responses API。留空使用 Codex 本机配置。'
+            : draft.agent === 'claude-code'
+              ? 'Claude Code 使用 Anthropic 兼容端点；留空使用本机配置。'
+              : '其他代理的端点与凭据请在高级「环境变量」中配置；默认模型可在下方指定。' }, input('baseURL', 'https://api.example.com/v1')),
           h(Field, { label: 'API Key', hint: initial?.hasApiKey ? '已保存。留空保留原凭据。' : '留空使用代理本机登录。' }, h('input', { type: 'password', autoComplete: 'new-password', value: key, onChange: e => setKey(e.target.value) })),
-          h(Field, { label: '默认模型', hint: '连接后可使用代理公布的模型选择器调整。' }, input('model', '留空使用代理默认模型')),
+          h(Field, { label: '默认模型', hint: '填写模型 ID 后会在会话建立时通过 ACP 设置；也可使用模型选择器调整。' }, input('model', '留空使用代理默认模型')),
         ),
         initial?.hasApiKey ? h('label', { className: 'acph-check' }, h('input', { type: 'checkbox', checked: clearKey, onChange: e => setClearKey(e.target.checked) }), '删除已保存的 API Key') : null,
         h('details', null, h('summary', null, '高级启动配置'),
@@ -122,7 +130,7 @@ window.__ModuleLoader__.load({
       const choose = optionId => onResolve(request.requestId, optionId);
       return h('div', { className: 'acph-permission-backdrop', role: 'presentation' },
         h('div', { className: 'acph-permission-dialog', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'acph-permission-title' },
-          h('div', { className: 'acph-row' }, h('strong', { id: 'acph-permission-title' }, 'Claude 请求权限'),
+          h('div', { className: 'acph-row' }, h('strong', { id: 'acph-permission-title' }, '代理请求权限'),
             h('span', { className: 'acph-permission-count' }, `${session.pendingPermissions.length} 个待处理`)),
           h('p', { className: 'acph-permission-tool' }, tool.title || 'ACP 工具操作'),
           tool.kind ? h('p', { className: 'acph-muted' }, `类型：${tool.kind}`) : null,
@@ -247,7 +255,7 @@ window.__ModuleLoader__.load({
         editor !== undefined ? h(ProfileEditor, { key: editor?.id || 'new', agents: state.agents, initial: editor,
           onCancel: () => setEditor(undefined), onSaved: () => { setEditor(undefined); void refresh(); } }) : null,
         ...state.profiles.map(profile => h('div', { key: profile.id, className: 'acph-profile' },
-          h('div', null, h('strong', null, profile.name), h('small', null, `${labels[profile.agent]} · ${profile.provider || '本机配置'}`)),
+          h('div', null, h('strong', null, profile.name), h('small', null, `${labels[profile.agent] || profile.agent} · ${profile.provider || '本机配置'}`)),
           button('测试连接', () => run(async () => {
             const result = await call('/test', 'POST', { agent: profile.agent, profileId: profile.id });
             setNotice(`连接成功 · ACP ${result.capabilities.protocolVersion}`);
